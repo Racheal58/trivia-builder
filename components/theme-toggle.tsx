@@ -20,12 +20,13 @@ export function ThemeToggle() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className={buttonVariants({ variant: "outline", size: "icon" })}
+        className={buttonVariants({
+          variant: "outline",
+          size: "icon",
+        })}
       >
-        <Button variant="outline" size="icon">
-          <Sun className="h-5 w-5 dark:hidden" />
-          <Moon className="hidden h-5 w-5 dark:block" />
-        </Button>
+        <Sun className="h-5 w-5 dark:hidden" />
+        <Moon className="hidden h-5 w-5 dark:block" />
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end">

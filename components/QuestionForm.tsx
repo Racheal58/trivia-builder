@@ -17,18 +17,13 @@ import {
 } from "@/services/trivia";
 import { Input } from "@/components/ui/input";
 import { Difficulty, TriviaQuestion } from "@/types/trivia";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { decode } from "he";
 import Loader from "./Loader";
 import { ArrowRight, Eye, Trophy } from "lucide-react";
 import { getCategoryIcon } from "@/utils/categoryIcons";
+import { cn } from "@/lib/utils";
 
 interface Category {
   id: number;
@@ -43,7 +38,7 @@ export default function QuestionForm() {
   const [type, setType] = useState<string | null>("");
 
   const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [revealed, setRevealed] = useState(false);
+  const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
 
   const [questions, setQuestions] = useState<TriviaQuestion[]>([]);
   const [loading, setLoading] = useState(false);
@@ -93,7 +88,12 @@ export default function QuestionForm() {
         return;
       }
 
-      setQuestions(data);
+      const questionsWithOptions = data.map((question) => ({
+        ...question,
+        options: shuffleOptions(question),
+      }));
+
+      setQuestions(questionsWithOptions);
     } catch (error) {
       console.error("Failed to load questions:", error);
     } finally {
@@ -107,19 +107,14 @@ export default function QuestionForm() {
 
   const progress = ((currentQuestion + 1) / questions.length) * 100;
 
-  function handleReveal() {
-    setRevealed(true);
-  }
-
   function handleNext() {
     setCurrentQuestion((prev) => prev + 1);
-    setRevealed(false);
+    setSelectedAnswer(null);
   }
 
   function handleFinish() {
     setQuestions([]);
     setCurrentQuestion(0);
-    setRevealed(false);
 
     // optional: reset selections
     setCategory("");
@@ -128,21 +123,30 @@ export default function QuestionForm() {
     setType("multiple");
   }
 
+  function handleAnswer(option: string, correctAnswer: string) {
+    if (selectedAnswer) return; // prevent changing answer
+
+    setSelectedAnswer(option);
+
+    if (option === correctAnswer) {
+      console.log("Correct!");
+    }
+  }
+
+  function shuffleOptions(question: TriviaQuestion) {
+    return question.type === "multiple"
+      ? [...question.incorrect_answers, question.correct_answer].sort(
+          () => Math.random() - 0.5,
+        )
+      : ["True", "False"];
+  }
+
   return (
     <>
       {loading && categories.length === 0 ? (
         <Loader />
       ) : (
-        <Card className="w-full max-w-xl rounded-3xl bg-white p-8 shadow-xl border">
-          <CardHeader className="space-y-2">
-            <CardTitle className="flex items-center gap-2 text-4xl font-bold tracking-tight bg-linear-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
-              <Trophy className="text-yellow-500" />
-              Trivia
-            </CardTitle>
-            <CardDescription className="text-muted-foreground">
-              Build a trivia round in seconds.
-            </CardDescription>
-          </CardHeader>
+        <Card className="w-full max-w-xl rounded-3xl bg-card p-4 sm:p-6 shadow-xl border-border">
           <CardContent>
             {questions.length === 0 && (
               <div className="flex flex-col gap-2">
@@ -150,7 +154,7 @@ export default function QuestionForm() {
                   <Label className="text-sm font-medium">Category</Label>
 
                   <Select value={category} onValueChange={setCategory}>
-                    <SelectTrigger>
+                    <SelectTrigger className="h-12">
                       <SelectValue>
                         {selectedCategory?.name ?? "Select category"}
                       </SelectValue>
@@ -177,7 +181,7 @@ export default function QuestionForm() {
                   <Label className="text-sm font-medium">Difficulty</Label>
 
                   <Select value={difficulty} onValueChange={setDifficulty}>
-                    <SelectTrigger>
+                    <SelectTrigger className="h-12">
                       <SelectValue placeholder="Select difficulty" />
                     </SelectTrigger>
 
@@ -197,6 +201,7 @@ export default function QuestionForm() {
                   </Label>
 
                   <Input
+                    className="h-12"
                     type="number"
                     min={1}
                     max={50}
@@ -213,7 +218,7 @@ export default function QuestionForm() {
                   <Label className="text-sm font-medium">Type</Label>
 
                   <Select value={type} onValueChange={setType}>
-                    <SelectTrigger>
+                    <SelectTrigger className="h-12">
                       <SelectValue placeholder="Select question type" />
                     </SelectTrigger>
 
@@ -240,21 +245,17 @@ export default function QuestionForm() {
             )}
             {/* Temporary Question Preview */}
             {questions.length > 0 && (
-              <div className="rounded-2xl border bg-white p-8 shadow-sm space-y-6">
-                <h2 className="text-xl font-semibold">Questions</h2>
+              <div className="rounded-2xl border-border bg-card text-card-foreground p-2 space-y-6">
+                <h2 className="text-base sm:text-xl font-semibold leading-relaxed">
+                  Questions
+                </h2>
 
                 {questions.length > 0 && (
                   <>
                     {(() => {
                       const question = questions[currentQuestion];
 
-                      const options =
-                        question.type === "multiple"
-                          ? [
-                              ...question.incorrect_answers,
-                              question.correct_answer,
-                            ].sort(() => Math.random() - 0.5)
-                          : ["True", "False"];
+                      const options = question.options;
 
                       const CategoryIcon = getCategoryIcon(question.category);
 
@@ -279,7 +280,7 @@ export default function QuestionForm() {
                             <span>{Math.round(progress)}%</span>
                           </div>
 
-                          <div className="h-2 w-full rounded-full bg-gray-200">
+                          <div className="h-2 w-full rounded-full bg-muted">
                             <div
                               className="h-2 rounded-full bg-linear-to-r from-indigo-500 to-purple-500 transition-all"
                               style={{
@@ -287,59 +288,70 @@ export default function QuestionForm() {
                               }}
                             />
                           </div>
-                          <div className="rounded-xl border bg-white p-6 shadow-sm space-y-6">
+                          <div className="rounded-xl border-border bg-card text-card-foreground p-4 sm:p-6 shadow-sm space-y-4">
                             <h2 className="text-xl font-semibold leading-relaxed">
                               {decode(question.question)}
                             </h2>
 
                             <div className="grid gap-3">
                               {options.map((option, index) => {
+                                const isSelected = selectedAnswer === option;
                                 const isCorrect =
-                                  revealed &&
-                                  option === question.correct_answer;
+                                  decode(option) ===
+                                  decode(question.correct_answer);
 
                                 return (
-                                  <div
+                                  <Button
                                     key={option}
-                                    className={
-                                      isCorrect
-                                        ? `rounded-xl bg-green-500 text-white p-4 shadow-md`
-                                        : `rounded-xl border bg-gray-50 p-4
-                                          `
+                                    variant="ghost"
+                                    disabled={selectedAnswer !== null}
+                                    onClick={() =>
+                                      handleAnswer(
+                                        option,
+                                        question.correct_answer,
+                                      )
                                     }
+                                    className={cn(
+                                      "justify-start min-h-14 h-auto w-full border text-left py-3 px-4 transition-colors",
+
+                                      !selectedAnswer &&
+                                        "bg-muted hover:bg-muted/80",
+
+                                      selectedAnswer &&
+                                        isCorrect &&
+                                        "border-green-500 bg-green-500 text-white hover:bg-green-500",
+
+                                      selectedAnswer &&
+                                        isSelected &&
+                                        !isCorrect &&
+                                        "border-red-500 bg-red-500 text-white hover:bg-red-500",
+                                    )}
                                   >
                                     {question.type === "multiple"
                                       ? `${String.fromCharCode(65 + index)}. `
                                       : ""}
                                     {decode(option)}
-                                  </div>
+                                  </Button>
                                 );
                               })}
                             </div>
 
-                            {!revealed ? (
-                              <Button
-                                onClick={handleReveal}
-                                className="w-full rounded-xl bg-indigo-600 text-white font-semibold shadow-md hover:bg-indigo-700
-                                "
-                              >
-                                <Eye /> Reveal Answer
-                              </Button>
-                            ) : currentQuestion === questions.length - 1 ? (
-                              <Button
-                                onClick={handleFinish}
-                                className="w-full rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700"
-                              >
-                                <Trophy /> Finish Trivia
-                              </Button>
-                            ) : (
-                              <Button
-                                onClick={handleNext}
-                                className="w-full rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700"
-                              >
-                                <ArrowRight /> Next Question
-                              </Button>
-                            )}
+                            {selectedAnswer &&
+                              (currentQuestion === questions.length - 1 ? (
+                                <Button
+                                  onClick={handleFinish}
+                                  className="w-full rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700"
+                                >
+                                  <Trophy /> Finish Trivia
+                                </Button>
+                              ) : (
+                                <Button
+                                  onClick={handleNext}
+                                  className="w-full rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700"
+                                >
+                                  <ArrowRight /> Next Question
+                                </Button>
+                              ))}
                           </div>
                         </div>
                       );
