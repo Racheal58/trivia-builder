@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import { Poppins } from "next/font/google";
+import { Poppins, Geist } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { cn } from "@/lib/utils";
+
+const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
 const poppinsMono = Poppins({
   variable: "--font-poppins",
@@ -20,7 +23,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${poppinsMono.className} h-full antialiased`}>
+    <html lang="en" className={cn("h-full", "antialiased", poppinsMono.className, "font-sans", geist.variable)}>
       <body
         className="min-h-full flex flex-col"
         suppressHydrationWarning={true}
