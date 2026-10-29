@@ -21,9 +21,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { decode } from "he";
 import Loader from "./Loader";
-import { ArrowRight, Eye, Trophy } from "lucide-react";
+import { ArrowRight, Trophy } from "lucide-react";
 import { getCategoryIcon } from "@/utils/categoryIcons";
 import { cn } from "@/lib/utils";
+import Confetti from "react-confetti";
+import { useWindowSize } from "react-use";
+import { createPortal } from "react-dom";
+
 
 interface Category {
   id: number;
@@ -39,10 +43,15 @@ export default function QuestionForm() {
 
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
+  const [score, setScore] = useState(0);
+  const [finished, setFinished] = useState(false);
 
   const [questions, setQuestions] = useState<TriviaQuestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const { width, height } = useWindowSize();
+
 
   // Load categories when page opens
   useEffect(() => {
@@ -113,14 +122,7 @@ export default function QuestionForm() {
   }
 
   function handleFinish() {
-    setQuestions([]);
-    setCurrentQuestion(0);
-
-    // optional: reset selections
-    setCategory("");
-    setDifficulty("");
-    setAmount("");
-    setType("multiple");
+    setFinished(true);
   }
 
   function handleAnswer(option: string, correctAnswer: string) {
@@ -129,7 +131,7 @@ export default function QuestionForm() {
     setSelectedAnswer(option);
 
     if (option === correctAnswer) {
-      console.log("Correct!");
+      setScore((prev) => prev + 1);
     }
   }
 
@@ -141,20 +143,86 @@ export default function QuestionForm() {
       : ["True", "False"];
   }
 
+  function playAgain() {
+    setFinished(false);
+    setQuestions([]);
+    setCurrentQuestion(0);
+    setSelectedAnswer(null);
+    setScore(0);
+
+    setCategory("");
+    setDifficulty("");
+    setAmount("");
+    setType("");
+  }
+
+  function getResultMessage() {
+  if (questions.length === 0) return "";
+
+  const percentage = (score / questions.length) * 100;
+
+  if (percentage === 100)
+    return "Perfect score! You're a trivia master!";
+  if (percentage >= 80)
+    return "Excellent job!";
+  if (percentage >= 60)
+    return "Great work!";
+  if (percentage >= 40)
+    return "Nice effort!";
+  return "Better luck next time!";
+}
+
+
+  function getMedal() {
+  if (questions.length === 0) return "";
+
+  const percentage = (score / questions.length) * 100;
+
+  if (percentage === 100) return "🏆";
+  if (percentage >= 80) return "🥇";
+  if (percentage >= 60) return "🥈";
+  if (percentage >= 40) return "🥉";
+
+  return "💪";
+}
+
+
   return (
     <>
+    {finished &&
+  score === questions.length &&
+  questions.length > 0 &&
+  typeof document !== "undefined" &&
+  createPortal(
+    <Confetti
+      width={width}
+      height={height}
+      recycle={false}
+      numberOfPieces={500}
+      style={{
+        position: "fixed",
+        top: 0,
+        left: 0,
+        width: "100vw",
+        height: "100vh",
+        zIndex: 9999,
+        pointerEvents: "none",
+      }}
+    />,
+    document.body,
+  )}
       {loading && categories.length === 0 ? (
         <Loader />
       ) : (
         <Card className="w-full max-w-xl rounded-3xl bg-card p-4 sm:p-6 shadow-xl border-border">
           <CardContent>
-            {questions.length === 0 && (
+            {questions.length === 0 && !finished && (
               <div className="flex flex-col gap-2">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium">Category</Label>
 
                   <Select value={category} onValueChange={setCategory}>
-                    <SelectTrigger className="h-12">
+                    <SelectTrigger className="h-12 w-full max-w-l">
                       <SelectValue>
                         {selectedCategory?.name ?? "Select category"}
                       </SelectValue>
@@ -181,7 +249,7 @@ export default function QuestionForm() {
                   <Label className="text-sm font-medium">Difficulty</Label>
 
                   <Select value={difficulty} onValueChange={setDifficulty}>
-                    <SelectTrigger className="h-12">
+                    <SelectTrigger className="h-12 w-full max-w-l">
                       <SelectValue placeholder="Select difficulty" />
                     </SelectTrigger>
 
@@ -201,7 +269,7 @@ export default function QuestionForm() {
                   </Label>
 
                   <Input
-                    className="h-12"
+                    className="h-"
                     type="number"
                     min={1}
                     max={50}
@@ -218,7 +286,7 @@ export default function QuestionForm() {
                   <Label className="text-sm font-medium">Type</Label>
 
                   <Select value={type} onValueChange={setType}>
-                    <SelectTrigger className="h-12">
+                    <SelectTrigger className="h-12 w-full max-w-l">
                       <SelectValue placeholder="Select question type" />
                     </SelectTrigger>
 
@@ -243,8 +311,55 @@ export default function QuestionForm() {
                 </div>
               </div>
             )}
-            {/* Temporary Question Preview */}
-            {questions.length > 0 && (
+            {finished && (
+  <div className="relative">
+    
+
+    <div className="mt-4 w-full rounded-3xl border bg-card p-6 shadow-xl">
+      <div className="flex flex-col items-center space-y-6 p-6 sm:p-8">
+
+        <div className="text-6xl sm:text-7xl">
+          {getMedal()}
+        </div>
+
+        <div className="space-y-2 text-center">
+          <h2 className="text-2xl font-bold sm:text-3xl">
+            Trivia Complete!
+          </h2>
+
+          <p className="text-muted-foreground">
+            You scored
+          </p>
+
+          <div className="rounded-2xl bg-muted px-8 py-4">
+            <p className="text-5xl font-extrabold sm:text-6xl">
+              {score}
+              <span className="text-muted-foreground text-2xl sm:text-3xl">
+                {" "}
+                / {questions.length}
+              </span>
+            </p>
+          </div>
+
+          <p className="text-base text-muted-foreground sm:text-lg">
+            {getResultMessage()}
+          </p>
+        </div>
+
+        <Button
+          onClick={playAgain}
+          className="w-full h-12 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold hover:opacity-90 sm:w-auto sm:px-8"
+        >
+          Play Again
+        </Button>
+      </div>
+    </div>
+  </div>
+)}
+
+
+            {/* Question display */}
+            {questions.length > 0 && !finished && (
               <div className="rounded-2xl border-border bg-card text-card-foreground p-2 space-y-6">
                 <h2 className="text-base sm:text-xl font-semibold leading-relaxed">
                   Questions
@@ -276,8 +391,7 @@ export default function QuestionForm() {
                               Question {currentQuestion + 1} of{" "}
                               {questions.length}
                             </span>
-
-                            <span>{Math.round(progress)}%</span>
+                            Score: {score}/{questions.length}
                           </div>
 
                           <div className="h-2 w-full rounded-full bg-muted">
