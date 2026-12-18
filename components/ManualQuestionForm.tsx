@@ -15,38 +15,47 @@ import {
   questionSchema,
   type AnswerOption,
   type TriviaQuestion,
-} from "@/lib/trivia/schemas"; // adjust path if needed
-import { Plus, CheckCircle2 } from "lucide-react";
+} from "@/lib/trivia/schemas";
+import { CheckCircle2, Info, Shuffle } from "lucide-react";
+
+type ManualQuestionType = "multiple_choice" | "true_false" | "mixed";
 
 interface ManualQuestionFormProps {
   nextOrder: number;
+  activeRoundName: string;
   onAddQuestion: (question: TriviaQuestion) => void;
+}
+
+function getRandomIndex(length: number): number {
+  if (length <= 1) return 0;
+  return Math.floor(Math.random() * length);
 }
 
 export default function ManualQuestionForm({
   nextOrder,
+  activeRoundName,
   onAddQuestion,
 }: ManualQuestionFormProps) {
   const [prompt, setPrompt] = useState("");
-  const [type, setType] = useState<"multiple_choice" | "true_false">(
-    "multiple_choice"
-  );
+  const [category, setCategory] = useState("");
+  const [type, setType] = useState<ManualQuestionType>("multiple_choice");
   const [choices, setChoices] = useState<string[]>(["", "", "", ""]);
   const [correctIndex, setCorrectIndex] = useState<number>(0);
   const [explanation, setExplanation] = useState("");
   const [formError, setFormError] = useState("");
 
   function handleTypeChange(val: string | null) {
-    const nextType =
-      val === "true_false" ? "true_false" : "multiple_choice";
+    const nextType: ManualQuestionType =
+      val === "true_false" || val === "mixed" ? val : "multiple_choice";
     setType(nextType);
-    setCorrectIndex(0);
     setFormError("");
 
     if (nextType === "true_false") {
       setChoices(["True", "False"]);
+      setCorrectIndex(getRandomIndex(2));
     } else {
       setChoices(["", "", "", ""]);
+      setCorrectIndex(0);
     }
   }
 
@@ -54,9 +63,42 @@ export default function ManualQuestionForm({
     setChoices((prev) => prev.map((item, i) => (i === index ? value : item)));
   }
 
+  function handleRandomizeCorrectAnswer() {
+    if (type === "true_false") {
+      setCorrectIndex(getRandomIndex(2));
+      return;
+    }
+
+    const filledIndices = choices
+      .map((text, idx) => (text.trim().length > 0 ? idx : -1))
+      .filter((idx) => idx !== -1);
+
+    if (filledIndices.length === 0) {
+      setCorrectIndex(getRandomIndex(choices.length));
+      return;
+    }
+
+    const pickedIdx = filledIndices[getRandomIndex(filledIndices.length)];
+    setCorrectIndex(pickedIdx);
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFormError("");
+
+    // Randomize the correct slot among non-empty choices (or True/False) on submit
+    let activeCorrectIndex = correctIndex;
+    if (type === "true_false") {
+      activeCorrectIndex = getRandomIndex(2);
+    } else {
+      const filledIndices = choices
+        .map((text, idx) => (text.trim().length > 0 ? idx : -1))
+        .filter((idx) => idx !== -1);
+      if (filledIndices.length > 0) {
+        activeCorrectIndex =
+          filledIndices[getRandomIndex(filledIndices.length)];
+      }
+    }
 
     const builtOptions: AnswerOption[] = choices
       .map((text) => text.trim())
@@ -66,16 +108,18 @@ export default function ManualQuestionForm({
         text,
       }));
 
-    // Match the selected correct index to the filtered options
-    const rawCorrectText = choices[correctIndex]?.trim();
+    const rawCorrectText = choices[activeCorrectIndex]?.trim();
     const matchedCorrect = builtOptions.find(
-      (opt) => opt.text === rawCorrectText
+      (opt) => opt.text === rawCorrectText,
     );
+
+    const resolvedCategory = category.trim() || "Custom";
+    const schemaType = type === "true_false" ? "true_false" : "multiple_choice";
 
     const candidate = {
       id: crypto.randomUUID(),
       prompt: prompt.trim(),
-      type,
+      type: schemaType,
       options: builtOptions,
       correctOptionId: matchedCorrect ? matchedCorrect.id : null,
       acceptedAnswers: [],
@@ -88,16 +132,26 @@ export default function ManualQuestionForm({
     const parsed = questionSchema.safeParse(candidate);
 
     if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message ?? "Please check your inputs.");
+      setFormError(
+        parsed.error.issues[0]?.message ?? "Please check your inputs.",
+      );
       return;
     }
 
-    onAddQuestion(parsed.data);
+    onAddQuestion({
+      ...parsed.data,
+      type:
+        type === "mixed"
+          ? ("mixed" as TriviaQuestion["type"])
+          : parsed.data.type,
+      category: resolvedCategory,
+    } as TriviaQuestion);
 
-    // Reset form for the next question
     setPrompt("");
     setExplanation("");
-    setCorrectIndex(0);
+    setCorrectIndex(
+      type === "true_false" ? getRandomIndex(2) : getRandomIndex(4),
+    );
     setChoices(type === "true_false" ? ["True", "False"] : ["", "", "", ""]);
   }
 
@@ -112,8 +166,18 @@ export default function ManualQuestionForm({
           <SelectContent>
             <SelectItem value="multiple_choice">Multiple Choice</SelectItem>
             <SelectItem value="true_false">True / False</SelectItem>
+            <SelectItem value="mixed">Mixed</SelectItem>
           </SelectContent>
         </Select>
+      </div>
+
+      <div className="space-y-2">
+        <Label>Category (optional)</Label>
+        <Input
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          placeholder="e.g., Music, Sports, Pop Culture"
+        />
       </div>
 
       <div className="space-y-2">
@@ -126,10 +190,44 @@ export default function ManualQuestionForm({
       </div>
 
       <div className="space-y-2">
-        <Label>Answer Options (click the circle to mark the right answer)</Label>
+        <div className="flex justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Label>Answer Options </Label>
+            <div className="group relative inline-flex items-center">
+              <button
+                type="button"
+                aria-label="About question sources"
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-500 transition hover:text-purple-700 focus:text-purple-700 focus:outline-none dark:text-slate-400 dark:hover:text-purple-300"
+              >
+                <Info className="h-3.5 w-3.5" />
+              </button>
+              <div
+                role="tooltip"
+                className="pointer-events-none invisible absolute top-full left-1/2 z-30 mt-2 w-72 -translate-x-1/2 rounded-xl border border-[#14111F]/15 bg-white p-3 text-left text-xs leading-relaxed text-slate-700 opacity-0 shadow-xl transition-all duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 dark:border-white/15 dark:bg-[#1a1724] dark:text-slate-200"
+              >
+                <p className="mb-1.5 font-semibold text-[#14111F] dark:text-white">
+                  {type === "mixed"
+                    ? "Fill 2–4 choices — e.g., True/False or A–D — and mark the answer"
+                    : "Click a circle or randomize which option is correct"}
+                </p>
+              </div>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleRandomizeCorrectAnswer}
+            className="h-7 shrink-0 gap-1.5 text-xs"
+          >
+            <Shuffle className="h-3.5 w-3.5" />
+            Randomize
+          </Button>
+        </div>
         <div className="space-y-2">
           {choices.map((choice, index) => {
             const isCorrect = correctIndex === index;
+            const letter = String.fromCharCode(65 + index);
             return (
               <div key={index} className="flex items-center gap-2">
                 <Button
@@ -139,10 +237,10 @@ export default function ManualQuestionForm({
                   onClick={() => setCorrectIndex(index)}
                   className={
                     isCorrect
-                      ? "bg-green-600 hover:bg-green-700 text-white shrink-0"
+                      ? "shrink-0 bg-green-600 text-white hover:bg-green-700"
                       : "shrink-0"
                   }
-                  title="Mark as correct answer"
+                  title={`Mark Option ${letter} as correct answer`}
                 >
                   <CheckCircle2 className="h-4 w-4" />
                 </Button>
@@ -151,7 +249,7 @@ export default function ManualQuestionForm({
                   value={choice}
                   disabled={type === "true_false"}
                   onChange={(e) => handleChoiceChange(index, e.target.value)}
-                  placeholder={`Option ${String.fromCharCode(65 + index)}`}
+                  placeholder={`Option ${letter}`}
                 />
               </div>
             );
@@ -172,9 +270,9 @@ export default function ManualQuestionForm({
 
       <Button
         type="submit"
-        className="w-full h-11 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 text-white font-semibold hover:opacity-90"
+        className="h-11 w-full rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 font-semibold text-white hover:opacity-90"
       >
-        <Plus className="mr-2 h-4 w-4" /> Add Question to Round
+        {`Add Question to ${activeRoundName}`}
       </Button>
     </form>
   );

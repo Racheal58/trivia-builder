@@ -21,6 +21,47 @@ const PALETTE = {
   white: "FFFFFF",
 };
 
+const DECK_INSTRUCTIONS = [
+  "1. Each player or team writes down or locks in their answer before moving to the next question.",
+  "2. Questions are presented one at a time by round.",
+  "3. Answers are revealed at the end of each round — highest score wins!",
+];
+
+function getQuestionCategoryLabel(
+  question: TriviaQuestion,
+  round: TriviaRound,
+): string {
+  const rawCategory = (question as TriviaQuestion & { category?: unknown })
+    .category;
+  if (typeof rawCategory === "string" && rawCategory.trim().length > 0) {
+    return rawCategory.trim();
+  }
+  if (round.categories.length === 1) {
+    return round.categories[0];
+  }
+  if (round.categories.length > 0) {
+    return round.categories[0];
+  }
+  return round.name;
+}
+
+function getAllDeckCategories(rounds: TriviaRound[]): string[] {
+  const set = new Set<string>();
+  rounds.forEach((round) => {
+    round.categories.forEach((cat) => {
+      if (cat && cat.trim()) set.add(cat.trim());
+    });
+    round.questions.forEach((q) => {
+      const rawCategory = (q as TriviaQuestion & { category?: unknown })
+        .category;
+      if (typeof rawCategory === "string" && rawCategory.trim().length > 0) {
+        set.add(rawCategory.trim());
+      }
+    });
+  });
+  return Array.from(set);
+}
+
 export async function exportDeckToPptx(
   deckTitle: string,
   rounds: TriviaRound[],
@@ -29,11 +70,12 @@ export async function exportDeckToPptx(
   pptx.layout = "LAYOUT_WIDE";
 
   const totalQuestions = rounds.reduce((acc, r) => acc + r.questions.length, 0);
+  const allCategories = getAllDeckCategories(rounds);
 
-  // 1. Title & Instructions Slide
-  const introSlide = pptx.addSlide();
-  introSlide.background = { color: PALETTE.creamBg };
-  introSlide.addShape(pptx.ShapeType.rect, {
+  // 1. Separate Start Slide
+  const startSlide = pptx.addSlide();
+  startSlide.background = { color: PALETTE.creamBg };
+  startSlide.addShape(pptx.ShapeType.rect, {
     x: 0.5,
     y: 0.45,
     w: 12.33,
@@ -41,53 +83,121 @@ export async function exportDeckToPptx(
     fill: { color: PALETTE.lilacFrame },
     line: { color: PALETTE.ink, pt: 2.5 },
   });
-  introSlide.addText("TRIVIA NIGHT", {
+  startSlide.addText("TRIVIA NIGHT", {
     x: 0.9,
-    y: 0.75,
+    y: 1.3,
     w: 11.5,
-    h: 0.5,
-    fontSize: 16,
+    h: 0.55,
+    fontSize: 18,
     bold: true,
     color: PALETTE.ink,
+    align: "center",
   });
-  introSlide.addText((deckTitle || "TRIVIA NIGHT").toUpperCase(), {
+  startSlide.addText((deckTitle || "TRIVIA NIGHT").toUpperCase(), {
     x: 0.9,
-    y: 1.25,
+    y: 2.1,
     w: 11.5,
-    h: 1.1,
-    fontSize: 40,
+    h: 1.5,
+    fontSize: 44,
+    bold: true,
+    color: PALETTE.ink,
+    align: "center",
+  });
+  startSlide.addText(
+    `${rounds.length} ROUND${rounds.length === 1 ? "" : "S"}  •  ${totalQuestions} QUESTION${totalQuestions === 1 ? "" : "S"}`,
+    {
+      x: 0.9,
+      y: 4.0,
+      w: 11.5,
+      h: 0.6,
+      fontSize: 18,
+      bold: true,
+      color: PALETTE.mutedInk,
+      align: "center",
+    },
+  );
+
+  // 2. Separate Instructions Slide
+  const instructionsSlide = pptx.addSlide();
+  instructionsSlide.background = { color: PALETTE.creamBg };
+  instructionsSlide.addShape(pptx.ShapeType.rect, {
+    x: 0.5,
+    y: 0.45,
+    w: 12.33,
+    h: 6.6,
+    fill: { color: PALETTE.white },
+    line: { color: PALETTE.ink, pt: 2.5 },
+  });
+  instructionsSlide.addText("HOW TO PLAY — INSTRUCTIONS", {
+    x: 0.9,
+    y: 0.85,
+    w: 11.5,
+    h: 0.7,
+    fontSize: 28,
     bold: true,
     color: PALETTE.ink,
   });
 
-  const rules = [
-    `1. The deck features ${rounds.length} round${rounds.length === 1 ? "" : "s"} and ${totalQuestions} total question${totalQuestions === 1 ? "" : "s"}.`,
-    "2. Each player or team writes down or locks in their answer before moving to the next question.",
-    "3. Answers are revealed at the end of each round — highest score wins!",
-  ];
-
-  rules.forEach((rule, idx) => {
-    introSlide.addShape(pptx.ShapeType.roundRect, {
+  DECK_INSTRUCTIONS.forEach((rule, idx) => {
+    instructionsSlide.addShape(pptx.ShapeType.roundRect, {
       x: 0.9 + idx * 3.9,
-      y: 2.75,
+      y: 1.9,
       w: 3.65,
-      h: 3.5,
-      fill: { color: idx === 1 ? PALETTE.periwinkle : PALETTE.white },
+      h: 4.3,
+      fill: { color: idx === 1 ? PALETTE.periwinkle : PALETTE.lilacFrame },
       line: { color: PALETTE.ink, pt: 2 },
     });
-    introSlide.addText(rule, {
+    instructionsSlide.addText(rule, {
       x: 1.1 + idx * 3.9,
-      y: 3.1,
+      y: 2.3,
       w: 3.25,
-      h: 2.8,
-      fontSize: 16,
+      h: 3.5,
+      fontSize: 17,
       bold: true,
       color: PALETTE.ink,
       valign: "top",
     });
   });
 
-  // 2. Round Opener, Question Slides & Round Answer Sheet
+  // 3. Separate All Selected Categories Slide
+  const categoriesSlide = pptx.addSlide();
+  categoriesSlide.background = { color: PALETTE.periwinkle };
+  categoriesSlide.addShape(pptx.ShapeType.rect, {
+    x: 0.5,
+    y: 0.45,
+    w: 12.33,
+    h: 6.6,
+    fill: { color: PALETTE.white },
+    line: { color: PALETTE.ink, pt: 2.5 },
+  });
+  categoriesSlide.addText("CATEGORIES IN THIS DECK", {
+    x: 0.9,
+    y: 0.9,
+    w: 11.5,
+    h: 0.7,
+    fontSize: 28,
+    bold: true,
+    color: PALETTE.ink,
+    align: "center",
+  });
+  categoriesSlide.addText(
+    allCategories.length > 0
+      ? allCategories.join("   •   ")
+      : rounds.map((r) => r.name).join("   •   "),
+    {
+      x: 1.1,
+      y: 2.1,
+      w: 11.1,
+      h: 3.8,
+      fontSize: 22,
+      bold: true,
+      color: PALETTE.ink,
+      align: "center",
+      valign: "middle",
+    },
+  );
+
+  // 4. Round Opener, Question Slides & Round Answer Sheet
   rounds.forEach((round, rIdx) => {
     const opener = pptx.addSlide();
     opener.background = { color: PALETTE.periwinkle };
@@ -152,12 +262,15 @@ export async function exportDeckToPptx(
         line: { color: PALETTE.ink, pt: 2 },
       });
 
-      qSlide.addText(`QUESTION ${qIdx + 1}`, {
+      const qCategory = getQuestionCategoryLabel(q, round);
+
+      // Category shown once at the bottom, not duplicated in the top header
+      qSlide.addText(`${round.name.toUpperCase()} — QUESTION ${qIdx + 1}`, {
         x: 0.95,
         y: 0.8,
         w: 11.4,
         h: 0.5,
-        fontSize: 18,
+        fontSize: 16,
         bold: true,
         color: PALETTE.ink,
       });
@@ -195,11 +308,7 @@ export async function exportDeckToPptx(
         });
       });
 
-      const footerCat =
-        round.categories.length > 0
-          ? round.categories.join(" • ").toUpperCase()
-          : round.name.toUpperCase();
-      qSlide.addText(footerCat, {
+      qSlide.addText(qCategory.toUpperCase(), {
         x: 0.95,
         y: 6.35,
         w: 11.4,
@@ -210,14 +319,14 @@ export async function exportDeckToPptx(
       });
     });
 
-    // End-of-Round Answers Slide
+    // End-of-Round Answers Slide (Categories moved to the bottom)
     const ansSlide = pptx.addSlide();
     ansSlide.background = { color: PALETTE.lilacFrame };
     ansSlide.addText(`${round.name.toUpperCase()} — ANSWERS`, {
       x: 0.7,
       y: 0.45,
       w: 11.9,
-      h: 0.6,
+      h: 0.55,
       fontSize: 28,
       bold: true,
       color: PALETTE.ink,
@@ -227,26 +336,42 @@ export async function exportDeckToPptx(
       const col = qIdx >= 5 ? 1 : 0;
       const row = qIdx % 5;
       const correctOpt = q.options.find((o) => o.id === q.correctOptionId);
+      const qCategory = getQuestionCategoryLabel(q, round);
+
       ansSlide.addShape(pptx.ShapeType.roundRect, {
         x: 0.7 + col * 6.05,
-        y: 1.2 + row * 1.12,
+        y: 1.15 + row * 1.04,
         w: 5.8,
-        h: 0.96,
+        h: 0.9,
         fill: { color: PALETTE.white },
         line: { color: PALETTE.ink, pt: 1.5 },
       });
       ansSlide.addText(
-        `${qIdx + 1}. ${correctOpt?.text ?? "Open / Custom"}`,
+        `${qIdx + 1}. ${correctOpt?.text ?? "Open / Custom"} (${qCategory})`,
         {
           x: 0.9 + col * 6.05,
-          y: 1.3 + row * 1.12,
+          y: 1.24 + row * 1.04,
           w: 5.4,
-          h: 0.75,
-          fontSize: 14,
+          h: 0.72,
+          fontSize: 13,
           bold: true,
           color: PALETTE.ink,
         },
       );
+    });
+
+    const ansCategoriesLabel =
+      round.categories.length > 0
+        ? `CATEGORIES: ${round.categories.join(" • ").toUpperCase()}`
+        : `CATEGORY: ${round.name.toUpperCase()}`;
+    ansSlide.addText(ansCategoriesLabel, {
+      x: 0.7,
+      y: 6.45,
+      w: 11.9,
+      h: 0.4,
+      fontSize: 12,
+      bold: true,
+      color: PALETTE.ink,
     });
   });
 
@@ -269,7 +394,10 @@ export function exportDeckToPdf(deckTitle: string, rounds: TriviaRound[]) {
   const contentWidth = pageWidth - margin * 2;
   const contentHeight = pageHeight - margin * 2;
 
-  // 1. Horizontal Title & Instructions Slide
+  const totalQuestions = rounds.reduce((acc, r) => acc + r.questions.length, 0);
+  const allCategories = getAllDeckCategories(rounds);
+
+  // 1. Separate Start Slide
   doc.setFillColor(230, 215, 255);
   doc.rect(margin, margin, contentWidth, contentHeight, "F");
   doc.setDrawColor(20, 17, 31);
@@ -278,38 +406,49 @@ export function exportDeckToPdf(deckTitle: string, rounds: TriviaRound[]) {
 
   doc.setTextColor(20, 17, 31);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text("TRIVIA NIGHT", margin + 28, margin + 40);
+  doc.setFontSize(14);
+  doc.text("TRIVIA NIGHT", pageWidth / 2, margin + 125, { align: "center" });
 
-  doc.setFontSize(28);
+  doc.setFontSize(34);
   const titleLines = doc.splitTextToSize(
     (deckTitle || "TRIVIA NIGHT").toUpperCase(),
-    contentWidth - 56,
+    contentWidth - 80,
   );
-  doc.text(titleLines, margin + 28, margin + 74);
+  doc.text(titleLines, pageWidth / 2, margin + 175, { align: "center" });
 
-  const totalQuestions = rounds.reduce((acc, r) => acc + r.questions.length, 0);
-  doc.setFontSize(12);
+  doc.setFontSize(14);
   doc.text(
     `${rounds.length} Round${rounds.length === 1 ? "" : "s"}  •  ${totalQuestions} Question${totalQuestions === 1 ? "" : "s"}`,
-    margin + 28,
-    margin + 88 + titleLines.length * 30,
+    pageWidth / 2,
+    margin + 195 + titleLines.length * 38,
+    { align: "center" },
   );
 
-  const instructions = [
-    `1. The deck includes ${rounds.length} round${rounds.length === 1 ? "" : "s"} with up to 10 questions per round.`,
-    "2. Write down or lock in your answer before moving to the next question.",
-    "3. Answers are revealed at the end of each round — most points wins!",
-  ];
+  // 2. Separate Instructions Slide
+  doc.addPage();
+  doc.setFillColor(251, 247, 238);
+  doc.rect(margin, margin, contentWidth, contentHeight, "F");
+  doc.setDrawColor(20, 17, 31);
+  doc.setLineWidth(2);
+  doc.rect(margin, margin, contentWidth, contentHeight, "S");
+
+  doc.setTextColor(20, 17, 31);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(24);
+  doc.text("HOW TO PLAY — INSTRUCTIONS", margin + 32, margin + 62);
 
   const cardGap = 18;
-  const cardWidth = (contentWidth - 56 - cardGap * 2) / 3;
-  const cardTop = margin + 175;
-  const cardHeight = contentHeight - 210;
+  const cardWidth = (contentWidth - 64 - cardGap * 2) / 3;
+  const cardTop = margin + 100;
+  const cardHeight = contentHeight - 140;
 
-  instructions.forEach((rule, idx) => {
-    const x = margin + 28 + idx * (cardWidth + cardGap);
-    doc.setFillColor(idx === 1 ? 155 : 255, idx === 1 ? 180 : 255, idx === 1 ? 230 : 255);
+  DECK_INSTRUCTIONS.forEach((rule, idx) => {
+    const x = margin + 32 + idx * (cardWidth + cardGap);
+    doc.setFillColor(
+      idx === 1 ? 155 : 230,
+      idx === 1 ? 180 : 215,
+      idx === 1 ? 230 : 255,
+    );
     doc.roundedRect(x, cardTop, cardWidth, cardHeight, 10, 10, "FD");
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
@@ -317,7 +456,41 @@ export function exportDeckToPdf(deckTitle: string, rounds: TriviaRound[]) {
     doc.text(wrapped, x + 14, cardTop + 28);
   });
 
-  // 2. Horizontal Round Opener, Question Slides & Answers Slide
+  // 3. Separate All Categories Slide
+  doc.addPage();
+  doc.setFillColor(155, 180, 230);
+  doc.rect(margin, margin, contentWidth, contentHeight, "F");
+  doc.setDrawColor(20, 17, 31);
+  doc.setLineWidth(2);
+  doc.rect(margin, margin, contentWidth, contentHeight, "S");
+
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(
+    margin + 28,
+    margin + 28,
+    contentWidth - 56,
+    contentHeight - 56,
+    12,
+    12,
+    "FD",
+  );
+
+  doc.setTextColor(20, 17, 31);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(24);
+  doc.text("CATEGORIES IN THIS DECK", pageWidth / 2, margin + 92, {
+    align: "center",
+  });
+
+  doc.setFontSize(16);
+  const allCatText =
+    allCategories.length > 0
+      ? allCategories.join("  •  ")
+      : rounds.map((r) => r.name).join("  •  ");
+  const wrappedCats = doc.splitTextToSize(allCatText, contentWidth - 120);
+  doc.text(wrappedCats, pageWidth / 2, margin + 165, { align: "center" });
+
+  // 4. Horizontal Round Opener, Question Slides & Answers Slide
   rounds.forEach((round, rIdx) => {
     // Round Opener Slide
     doc.addPage();
@@ -360,7 +533,7 @@ export function exportDeckToPdf(deckTitle: string, rounds: TriviaRound[]) {
       pageHeight - margin - 52,
     );
 
-    // One Question Per Horizontal Slide
+    // One Question Per Horizontal Slide (Category shown once at the bottom)
     round.questions.forEach((q, qIdx) => {
       doc.addPage();
       doc.setFillColor(251, 247, 238);
@@ -379,6 +552,8 @@ export function exportDeckToPdf(deckTitle: string, rounds: TriviaRound[]) {
         10,
         "FD",
       );
+
+      const qCategory = getQuestionCategoryLabel(q, round);
 
       doc.setTextColor(20, 17, 31);
       doc.setFont("helvetica", "bold");
@@ -406,15 +581,11 @@ export function exportDeckToPdf(deckTitle: string, rounds: TriviaRound[]) {
         optY += 42;
       });
 
-      const footerCat =
-        round.categories.length > 0
-          ? round.categories.join(" • ").toUpperCase()
-          : round.name.toUpperCase();
       doc.setFontSize(11);
-      doc.text(footerCat, margin + 46, pageHeight - margin - 38);
+      doc.text(qCategory.toUpperCase(), margin + 46, pageHeight - margin - 38);
     });
 
-    // End-of-Round Horizontal Answers Slide
+    // End-of-Round Horizontal Answers Slide (Categories moved to the bottom)
     doc.addPage();
     doc.setFillColor(230, 215, 255);
     doc.rect(margin, margin, contentWidth, contentHeight, "F");
@@ -425,26 +596,34 @@ export function exportDeckToPdf(deckTitle: string, rounds: TriviaRound[]) {
     doc.setTextColor(20, 17, 31);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(22);
-    doc.text(`${round.name.toUpperCase()} — ANSWERS`, margin + 40, margin + 54);
+    doc.text(`${round.name.toUpperCase()} — ANSWERS`, margin + 40, margin + 56);
 
     const colWidth = (contentWidth - 104) / 2;
     round.questions.forEach((q, qIdx) => {
       const col = qIdx >= 5 ? 1 : 0;
       const row = qIdx % 5;
       const x = margin + 40 + col * (colWidth + 24);
-      const yPos = margin + 82 + row * 68;
+      const yPos = margin + 76 + row * 63;
       const correctOpt = q.options.find((o) => o.id === q.correctOptionId);
+      const qCategory = getQuestionCategoryLabel(q, round);
 
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(x, yPos, colWidth, 56, 8, 8, "FD");
+      doc.roundedRect(x, yPos, colWidth, 53, 8, 8, "FD");
       doc.setFont("helvetica", "bold");
       doc.setFontSize(12);
       const ansText = doc.splitTextToSize(
-        `${qIdx + 1}. ${correctOpt?.text ?? "Open / Custom"}`,
+        `${qIdx + 1}. ${correctOpt?.text ?? "Open / Custom"} (${qCategory})`,
         colWidth - 24,
       );
-      doc.text(ansText, x + 12, yPos + 22);
+      doc.text(ansText, x + 12, yPos + 21);
     });
+
+    const ansCategoriesLabel =
+      round.categories.length > 0
+        ? `CATEGORIES: ${round.categories.join(" • ").toUpperCase()}`
+        : `CATEGORY: ${round.name.toUpperCase()}`;
+    doc.setFontSize(11);
+    doc.text(ansCategoriesLabel, margin + 40, pageHeight - margin - 22);
   });
 
   const safeName = (deckTitle || "trivia-night")

@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Sparkles } from "lucide-react";
-import type { TriviaQuestion } from "@/lib/trivia/schemas"; // adjust path if needed
+import type { TriviaQuestion } from "@/lib/trivia/schemas";
 
 interface AiQuestionFormProps {
   startOrder: number;
@@ -27,7 +27,7 @@ export default function AiQuestionForm({
   const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard">(
     "medium"
   );
-  const [amount, setAmount] = useState<number>(5);
+  const [amount, setAmount] = useState<number>(10);
   const [type, setType] = useState<"multiple_choice" | "true_false" | "mixed">(
     "multiple_choice"
   );
@@ -36,7 +36,8 @@ export default function AiQuestionForm({
 
   async function handleGenerateAi(e: React.FormEvent) {
     e.preventDefault();
-    if (!topic.trim()) return;
+    const cleanTopic = topic.trim();
+    if (!cleanTopic) return;
 
     setLoading(true);
     setError("");
@@ -46,7 +47,7 @@ export default function AiQuestionForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          topic: topic.trim(),
+          topic: cleanTopic,
           difficulty,
           amount,
           type,
@@ -65,17 +66,33 @@ export default function AiQuestionForm({
           `Server returned non-JSON (status ${res.status}). Check your VS Code terminal logs for server errors.`
         );
       }
-      
+
       if (!res.ok) {
         throw new Error(data.error || "Failed to generate AI questions.");
       }
 
       if (!Array.isArray(data.questions) || data.questions.length === 0) {
-        setError("No valid questions were returned. Try a slightly broader topic.");
+        setError(
+          "No valid questions were returned. Try a slightly broader topic."
+        );
         return;
       }
 
-      onAddQuestions(data.questions);
+      const taggedQuestions = data.questions.map((q) => {
+        const existingCategory = (q as TriviaQuestion & { category?: unknown })
+          .category;
+        const resolvedCategory =
+          typeof existingCategory === "string" && existingCategory.trim().length > 0
+            ? existingCategory.trim()
+            : cleanTopic;
+
+        return {
+          ...q,
+          category: resolvedCategory,
+        } as TriviaQuestion;
+      });
+
+      onAddQuestions(taggedQuestions);
       setTopic("");
     } catch (err) {
       setError(
@@ -91,7 +108,7 @@ export default function AiQuestionForm({
   return (
     <form onSubmit={handleGenerateAi} className="space-y-4">
       <div className="space-y-2">
-        <Label>Topic or Theme</Label>
+        <Label>Topic or Category</Label>
         <Input
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
@@ -127,7 +144,9 @@ export default function AiQuestionForm({
           min={1}
           max={20}
           value={amount}
-          onChange={(e) => setAmount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+          onChange={(e) =>
+            setAmount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
+          }
         />
       </div>
 
@@ -159,7 +178,7 @@ export default function AiQuestionForm({
       <Button
         type="submit"
         disabled={loading || !topic.trim()}
-        className="w-full h-12 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 text-white font-semibold hover:opacity-90"
+        className="h-12 w-full rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 font-semibold text-white hover:opacity-90"
       >
         <Sparkles className="mr-2 h-4 w-4" />
         {loading ? "Generating with AI..." : "Generate AI Questions"}

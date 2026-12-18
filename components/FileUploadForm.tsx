@@ -1,20 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Upload, FileSpreadsheet, FileText, Presentation } from "lucide-react";
-import type { TriviaQuestion } from "@/lib/trivia/schemas"; // adjust path if needed
+import {
+  Upload,
+  FileSpreadsheet,
+  FileText,
+  Presentation,
+  CheckCircle2,
+} from "lucide-react";
+import type { TriviaQuestion } from "@/lib/trivia/schemas";
 import {
   extractPdfText,
   extractPptxText,
   parseCsvTriviaFile,
   parseQuestionsFromExtractedText,
-} from "@/lib/parsers/triviaFileParser"; // adjust path if needed
+} from "@/lib/parsers/triviaFileParser";
 
 interface FileUploadFormProps {
-  startOrder: number;
-  onAddQuestions: (questions: TriviaQuestion[]) => void;
+  defaultCategory?: string;
+  defaultRoundName?: string;
+  onBankUpdated?: () => void;
 }
 
 const SAMPLE_CSV = `question,type,option1,option2,option3,option4,correct,explanation
@@ -22,15 +29,19 @@ const SAMPLE_CSV = `question,type,option1,option2,option3,option4,correct,explan
 "Bananas grow on trees.",true_false,True,False,,,False,"Bananas grow on large herbaceous plants, not woody trees."`;
 
 export default function FileUploadForm({
-  startOrder,
-  onAddQuestions,
+  defaultCategory,
+  defaultRoundName,
+  onBankUpdated,
 }: FileUploadFormProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewQuestions, setPreviewQuestions] = useState<TriviaQuestion[]>([]);
   const [parseErrors, setParseErrors] = useState<string[]>([]);
   const [extractedText, setExtractedText] = useState<string>("");
+  const [statusMessage, setStatusMessage] = useState<string>("");
   const [aiLoading, setAiLoading] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [savingToBank, setSavingToBank] = useState(false);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
@@ -38,6 +49,7 @@ export default function FileUploadForm({
     setPreviewQuestions([]);
     setParseErrors([]);
     setExtractedText("");
+    setStatusMessage("");
 
     if (!file) return;
 
@@ -46,19 +58,19 @@ export default function FileUploadForm({
       const fileName = file.name.toLowerCase();
 
       if (fileName.endsWith(".csv")) {
-        const result = await parseCsvTriviaFile(file, startOrder);
+        const result = await parseCsvTriviaFile(file, 0);
         setPreviewQuestions(result.questions);
         setParseErrors(result.errors);
       } else if (fileName.endsWith(".pptx")) {
         const text = await extractPptxText(file);
         setExtractedText(text);
-        const result = parseQuestionsFromExtractedText(text, startOrder);
+        const result = parseQuestionsFromExtractedText(text, 0);
         setPreviewQuestions(result.questions);
         setParseErrors(result.errors);
       } else if (fileName.endsWith(".pdf")) {
         const text = await extractPdfText(file);
         setExtractedText(text);
-        const result = parseQuestionsFromExtractedText(text, startOrder);
+        const result = parseQuestionsFromExtractedText(text, 0);
         setPreviewQuestions(result.questions);
         setParseErrors(result.errors);
       } else {
@@ -87,63 +99,103 @@ export default function FileUploadForm({
     URL.revokeObjectURL(url);
   }
 
-  function handleImport() {
+  async function handleSaveToBank() {
     if (previewQuestions.length === 0) return;
-    onAddQuestions(previewQuestions);
-    setSelectedFile(null);
-    setPreviewQuestions([]);
+
+    setSavingToBank(true);
     setParseErrors([]);
-    setExtractedText("");
+    setStatusMessage("");
+
+    try {
+      const res = await fetch("/api/bank-questions/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          questions: previewQuestions,
+          defaultCategory,
+          defaultRoundName,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          data.error || "Failed to save uploaded questions to the bank.",
+        );
+      }
+
+      setStatusMessage(
+        `Saved ${data.inserted ?? 0} new question(s) to the Question Bank` +
+          (data.skippedDuplicates ? ` (${data.skippedDuplicates} duplicates skipped)` : "") +
+          ".",
+      );
+      setSelectedFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      setPreviewQuestions([]);
+      setExtractedText("");
+      onBankUpdated?.();
+    } catch (err) {
+      setParseErrors([
+        err instanceof Error
+          ? err.message
+          : "Could not save questions to the bank.",
+      ]);
+    } finally {
+      setSavingToBank(false);
+    }
   }
 
   async function handleExtractWithAi() {
-  if (!extractedText.trim()) return;
+    if (!extractedText.trim()) return;
 
-  setAiLoading(true);
-  setParseErrors([]);
+    setAiLoading(true);
+    setParseErrors([]);
+    setStatusMessage("");
 
-  try {
-    const res = await fetch("/api/generate-trivia", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sourceText: extractedText,
-        amount: 20,
-        difficulty: "medium",
-        type: "mixed",
-        startOrder,
-      }),
-    });
+    try {
+      const res = await fetch("/api/generate-trivia", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceText: extractedText,
+          amount: 20,
+          difficulty: "medium",
+          type: "mixed",
+          startOrder: 0,
+        }),
+      });
 
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || "Failed to parse deck with AI.");
-    }
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to parse deck.");
+      }
 
-    if (!Array.isArray(data.questions) || data.questions.length === 0) {
+      if (!Array.isArray(data.questions) || data.questions.length === 0) {
+        setParseErrors([
+          "Could not extract trivia questions from that file text.",
+        ]);
+        return;
+      }
+
+      setPreviewQuestions(data.questions);
+    } catch (err) {
       setParseErrors([
-        "AI could not extract trivia questions from that file text.",
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while parsing.",
       ]);
-      return;
+    } finally {
+      setAiLoading(false);
     }
-
-    setPreviewQuestions(data.questions);
-  } catch (err) {
-    setParseErrors([
-      err instanceof Error
-        ? err.message
-        : "Something went wrong while parsing with AI.",
-    ]);
-  } finally {
-    setAiLoading(false);
   }
-}
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <Label className="text-sm font-medium">
-          Upload Trivia File (.csv, .pdf, .pptx)
+          Upload Deck to Question Bank (.csv, .pdf, .pptx)
         </Label>
         <Button
           type="button"
@@ -174,9 +226,10 @@ export default function FileUploadForm({
           {selectedFile ? selectedFile.name : "Choose a CSV, PDF, or PPTX file"}
         </span>
         <span className="text-xs text-muted-foreground mt-1">
-          Past trivia nights, spreadsheets, slide decks, or handouts
+          Extracted questions will be stored in your database bank
         </span>
         <input
+          ref={fileInputRef}
           type="file"
           accept=".csv,.pdf,.pptx"
           onChange={handleFileChange}
@@ -188,10 +241,17 @@ export default function FileUploadForm({
         <p className="text-sm text-muted-foreground">Reading file...</p>
       )}
 
+      {statusMessage && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{statusMessage}</span>
+        </div>
+      )}
+
       {previewQuestions.length > 0 && (
         <div className="rounded-xl border p-3 space-y-2">
-          <p className="text-sm font-medium text-green-600">
-            Ready to import {previewQuestions.length} question(s)
+          <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+            Found {previewQuestions.length} question(s) ready for the bank
           </p>
           <ul className="space-y-1 text-xs text-muted-foreground max-h-36 overflow-y-auto">
             {previewQuestions.map((q, i) => (
@@ -202,10 +262,13 @@ export default function FileUploadForm({
           </ul>
           <Button
             type="button"
-            onClick={handleImport}
-            className="w-full h-11 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 text-white font-semibold hover:opacity-90"
+            disabled={savingToBank}
+            onClick={handleSaveToBank}
+            className="w-full h-11 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 text-white font-semibold hover:opacity-90 disabled:opacity-50"
           >
-            Add {previewQuestions.length} Question(s) to Round
+            {savingToBank
+              ? "Saving to Question Bank..."
+              : `Save ${previewQuestions.length} Question(s) to Bank`}
           </Button>
         </div>
       )}
@@ -224,22 +287,22 @@ export default function FileUploadForm({
       )}
 
       {extractedText && previewQuestions.length === 0 && !loading && (
-  <div className="rounded-xl border p-3 space-y-2">
-    <p className="text-xs text-muted-foreground">
-      Extracted text from your file ({extractedText.length.toLocaleString()}{" "}
-      chars), but it isn&apos;t in a simple single-block Q&amp;A format. Use
-      AI to match questions with their answer slides!
-    </p>
-    <Button
-      type="button"
-      disabled={aiLoading}
-      onClick={handleExtractWithAi}
-      className="w-full h-10 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 text-white font-semibold hover:opacity-90"
-    >
-      {aiLoading ? "Extracting with AI..." : "Extract Questions with AI"}
-    </Button>
-  </div>
-)}
+        <div className="rounded-xl border p-3 space-y-2">
+          <p className="text-xs text-muted-foreground">
+            Extracted text from your file ({extractedText.length.toLocaleString()}{" "}
+            chars), but it isn&apos;t in a simple single-block Q&amp;A format.
+            Extract questions before saving to the bank!
+          </p>
+          <Button
+            type="button"
+            disabled={aiLoading}
+            onClick={handleExtractWithAi}
+            className="w-full h-10 rounded-xl bg-linear-to-r from-indigo-600 to-purple-600 text-white font-semibold hover:opacity-90"
+          >
+            {aiLoading ? "Extracting..." : "Extract Questions"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
