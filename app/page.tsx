@@ -2,7 +2,7 @@ import QuestionForm from "@/components/QuestionForm";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Trophy } from "lucide-react";
 
-const FEEDBACK_FORM_URL = process.env.NEXT_PUBLIC_FEEDBACK_FORM_URL;
+const FEEDBACK_FORM_URL = process.env.FEEDBACK_FORM_URL;
 
 export default function Home() {
   return (

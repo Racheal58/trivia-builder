@@ -15,6 +15,14 @@ interface OpenTdbApiResponse {
   results: OpenTdbRawQuestion[];
 }
 
+function getOpenTdbApiUrl(): string {
+  const apiUrl = process.env.OPENTDB_API_URL?.trim();
+  if (!apiUrl) {
+    throw new Error("OPENTDB_API_URL is not configured.");
+  }
+  return apiUrl;
+}
+
 // Decodes HTML entities like &quot; or &#039; into normal characters
 function decodeHtml(text: string): string {
   if (typeof window === "undefined") {
@@ -95,7 +103,7 @@ export async function fetchOpenTdbQuestions(params: {
   difficulty?: "easy" | "medium" | "hard";
   type?: "multiple" | "boolean";
 }): Promise<TriviaQuestion[]> {
-  const url = new URL("https://opentdb.com/api.php");
+  const url = new URL(getOpenTdbApiUrl());
   url.searchParams.set("amount", String(params.amount));
 
   if (params.category) {
