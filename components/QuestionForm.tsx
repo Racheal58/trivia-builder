@@ -13,7 +13,7 @@ import { getCategories } from "@/services/trivia";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import type { TriviaQuestion } from "@/lib/trivia/schemas";
-import { fetchOpenTdbQuestions } from "@/lib/opentdb";
+// import { fetchOpenTdbQuestions } from "@/lib/opentdb";
 import ManualQuestionForm from "./ManualQuestionForm";
 import { Label } from "@/components/ui/label";
 import Loader from "./Loader";
