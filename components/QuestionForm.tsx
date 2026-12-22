@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Select,
   SelectContent,
@@ -42,6 +42,15 @@ import {
   exportDeckToPptx,
   type TriviaRound,
 } from "@/lib/exportDeck";
+import { useDeckSaving, type BuilderUser } from "./builder/useDeckSaving";
+import BuilderSavePanel from "./builder/BuilderSavePanel";
+import type { DeckSnapshot } from "@/lib/decks/snapshot";
+import type {
+  AiDraft,
+  BuilderDrafts,
+  ManualDraft,
+  UploadDraft,
+} from "@/lib/decks/transfer";
 
 interface Category {
   id: number;
@@ -78,7 +87,17 @@ const SOURCE_META: Record<
 
 const MAX_QUESTIONS_PER_ROUND = 10;
 
-export default function QuestionForm() {
+interface QuestionFormProps {
+  user?: BuilderUser | null;
+  initialTransferId?: string | null;
+  initialDeckId?: string | null;
+}
+
+export default function QuestionForm({
+  user = null,
+  initialTransferId = null,
+  initialDeckId = null,
+}: QuestionFormProps) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [difficulty, setDifficulty] = useState<string>("");
@@ -100,9 +119,67 @@ export default function QuestionForm() {
   ]);
   const [activeRoundId, setActiveRoundId] = useState<string>("round-1");
   const [searchQuery, setSearchQuery] = useState("");
-  const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "dirty">(
-    "saved",
+
+  // In-progress typed input in the manual/AI forms, kept only for the auth hand-off.
+  const draftsRef = useRef<BuilderDrafts>({});
+  const [restoredDrafts, setRestoredDrafts] = useState<BuilderDrafts>({});
+  const [draftsVersion, setDraftsVersion] = useState(0);
+  const handleManualDraft = useCallback((draft: ManualDraft) => {
+    draftsRef.current = { ...draftsRef.current, manual: draft };
+  }, []);
+  const handleAiDraft = useCallback((draft: AiDraft) => {
+    draftsRef.current = { ...draftsRef.current, ai: draft };
+  }, []);
+  const handleUploadDraft = useCallback((draft: UploadDraft) => {
+    draftsRef.current = { ...draftsRef.current, upload: draft };
+  }, []);
+
+  function buildSnapshot(): DeckSnapshot {
+    const safeAmount =
+      typeof amount === "number" && Number.isFinite(amount) ? amount : "";
+    return {
+      version: 1,
+      title: deckTitle,
+      rounds: rounds as unknown as DeckSnapshot["rounds"],
+      activeRoundId,
+      editor: {
+        sourceTab,
+        selectedCategories,
+        difficulty,
+        amount: safeAmount,
+        type,
+        searchQuery,
+      },
+    };
+  }
+
+  const applySnapshot = useCallback(
+    (snapshot: DeckSnapshot, drafts: BuilderDrafts = {}) => {
+      setDeckTitle(snapshot.title);
+      setRounds(snapshot.rounds as unknown as TriviaRound[]);
+      setActiveRoundId(snapshot.activeRoundId);
+      setSourceTab(snapshot.editor.sourceTab);
+      setSelectedCategories(snapshot.editor.selectedCategories);
+      setDifficulty(snapshot.editor.difficulty);
+      setAmount(snapshot.editor.amount);
+      setType(snapshot.editor.type);
+      setSearchQuery(snapshot.editor.searchQuery);
+      draftsRef.current = drafts;
+      setRestoredDrafts(drafts);
+      setDraftsVersion((v) => v + 1);
+    },
+    [],
   );
+
+  const deckSaving = useDeckSaving({
+    user,
+    initialTransferId,
+    initialDeckId,
+    buildSnapshot,
+    applySnapshot,
+    getDrafts: () => draftsRef.current,
+  });
+  const { markDirty } = deckSaving;
 
   // Live play & end-of-round reveal state
   const [playAllRounds, setPlayAllRounds] = useState(false);
@@ -240,7 +317,7 @@ export default function QuestionForm() {
         };
       }),
     );
-    setSaveStatus("dirty");
+    markDirty();
   }
 
   async function handleGenerate() {
@@ -317,14 +394,14 @@ export default function QuestionForm() {
         };
       }),
     );
-    setSaveStatus("dirty");
+    markDirty();
   }
 
   function handleClearAll() {
     setRounds((prev) =>
       prev.map((r) => (r.id === activeRound?.id ? { ...r, questions: [] } : r)),
     );
-    setSaveStatus("dirty");
+    markDirty();
   }
 
   function handleAddRound() {
@@ -343,7 +420,7 @@ export default function QuestionForm() {
     setRounds((prev) => [...prev, newRound]);
     setActiveRoundId(newRound.id);
     setSearchQuery("");
-    setSaveStatus("dirty");
+    markDirty();
   }
 
   function handleRemoveRound(roundId: string) {
@@ -362,30 +439,11 @@ export default function QuestionForm() {
       setActiveRoundId(remaining[0].id);
     }
 
-    setSaveStatus("dirty");
+    markDirty();
   }
 
-  async function handleSaveDraft() {
-    setSaveStatus("saving");
-    setError("");
-    try {
-      const res = await fetch("/api/decks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: deckTitle,
-          rounds,
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Could not save draft.");
-      }
-      setSaveStatus("saved");
-    } catch (err) {
-      setSaveStatus("dirty");
-      setError(err instanceof Error ? err.message : "Failed to save draft.");
-    }
+  function handleSaveDraft() {
+    void deckSaving.save();
   }
 
   function handleStartTrivia(allRounds = false) {
@@ -461,7 +519,7 @@ export default function QuestionForm() {
     setAnswersByQuestionId({});
     resetBuilderFilters();
     setError("");
-    setSaveStatus("dirty");
+    markDirty();
   }
 
   function getResultMessage() {
@@ -484,7 +542,7 @@ export default function QuestionForm() {
     return "🎯";
   }
 
-  if (loading && categories.length === 0) {
+  if ((loading && categories.length === 0) || deckSaving.restoring) {
     return <Loader />;
   }
 
@@ -502,6 +560,22 @@ export default function QuestionForm() {
     "border-[#14111F]/15 bg-white text-[#14111F] hover:bg-[#f3ebff] hover:text-[#14111F] dark:border-white/15 dark:bg-[#1a1724] dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white";
   const primaryBtnSurface =
     "bg-indigo-600 text-white hover:bg-indigo-700 dark:bg-purple-600 dark:hover:bg-purple-700";
+
+  const savePanel = (
+    <BuilderSavePanel
+      isGuest={!user}
+      status={user ? deckSaving.status : null}
+      saving={deckSaving.saving}
+      saveError={deckSaving.saveError}
+      notice={deckSaving.notice}
+      authPrompt={deckSaving.authPrompt}
+      limitDecks={deckSaving.limitDecks}
+      onStartAuth={deckSaving.startAuth}
+      onDismissAuthPrompt={deckSaving.dismissAuthPrompt}
+      onArchiveAndSave={(archiveDeckId) => void deckSaving.save({ archiveDeckId })}
+      onCancelLimit={deckSaving.cancelLimit}
+    />
+  );
 
   return (
     <>
@@ -817,22 +891,31 @@ export default function QuestionForm() {
 
                   {sourceTab === "manual" && (
                     <ManualQuestionForm
+                      key={draftsVersion}
                       nextOrder={roundQuestions.length}
                       onAddQuestion={handleAddManualQuestion}
+                      initialDraft={restoredDrafts.manual}
+                      onDraftChange={handleManualDraft}
                     />
                   )}
 
                   {sourceTab === "upload" && (
                     <FileUploadForm
+                      key={draftsVersion}
                       startOrder={roundQuestions.length}
                       onAddQuestions={handleAddManyQuestions}
+                      initialDraft={restoredDrafts.upload}
+                      onDraftChange={handleUploadDraft}
                     />
                   )}
 
                   {sourceTab === "ai" && (
                     <AiQuestionForm
+                      key={draftsVersion}
                       startOrder={roundQuestions.length}
                       onAddQuestions={handleAddManyQuestions}
+                      initialDraft={restoredDrafts.ai}
+                      onDraftChange={handleAiDraft}
                     />
                   )}
 
@@ -840,6 +923,10 @@ export default function QuestionForm() {
                     <p className="mt-3 text-sm text-rose-600 dark:text-rose-400">
                       {error}
                     </p>
+                  )}
+
+                  {totalQuestionsCount === 0 && (
+                    <div className="mt-5">{savePanel}</div>
                   )}
                 </div>
               </section>
@@ -1023,11 +1110,11 @@ export default function QuestionForm() {
                           variant="outline"
                           size="sm"
                           onClick={handleSaveDraft}
-                          disabled={saveStatus === "saving"}
+                          disabled={deckSaving.saving}
                           className={outlineBtnSurface}
                         >
                           <Save className="mr-1.5 h-4 w-4" />
-                          {saveStatus === "saving" ? "Saving..." : "Save Draft"}
+                          {deckSaving.saving ? "Saving…" : "Save Draft"}
                         </Button>
                       </div>
 
@@ -1057,6 +1144,7 @@ export default function QuestionForm() {
                         </Button>
                       </div>
                     </div>
+                    <div className="mt-3">{savePanel}</div>
                   </div>
                 </section>
               )}

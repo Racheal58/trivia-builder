@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { AiDraft } from "@/lib/decks/transfer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,22 +18,30 @@ import type { TriviaQuestion } from "@/lib/trivia/schemas"; // adjust path if ne
 interface AiQuestionFormProps {
   startOrder: number;
   onAddQuestions: (questions: TriviaQuestion[]) => void;
+  initialDraft?: AiDraft;
+  onDraftChange?: (draft: AiDraft) => void;
 }
 
 export default function AiQuestionForm({
   startOrder,
   onAddQuestions,
+  initialDraft,
+  onDraftChange,
 }: AiQuestionFormProps) {
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState(initialDraft?.topic ?? "");
   const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard">(
-    "medium"
+    initialDraft?.difficulty ?? "medium"
   );
-  const [amount, setAmount] = useState<number>(5);
+  const [amount, setAmount] = useState<number>(initialDraft?.amount ?? 5);
   const [type, setType] = useState<"multiple_choice" | "true_false" | "mixed">(
-    "multiple_choice"
+    initialDraft?.type ?? "multiple_choice"
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    onDraftChange?.({ topic, difficulty, amount, type });
+  }, [onDraftChange, topic, difficulty, amount, type]);
 
   async function handleGenerateAi(e: React.FormEvent) {
     e.preventDefault();

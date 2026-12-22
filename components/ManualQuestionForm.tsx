@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { ManualDraft } from "@/lib/decks/transfer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,20 +22,32 @@ import { Plus, CheckCircle2 } from "lucide-react";
 interface ManualQuestionFormProps {
   nextOrder: number;
   onAddQuestion: (question: TriviaQuestion) => void;
+  initialDraft?: ManualDraft;
+  onDraftChange?: (draft: ManualDraft) => void;
 }
 
 export default function ManualQuestionForm({
   nextOrder,
   onAddQuestion,
+  initialDraft,
+  onDraftChange,
 }: ManualQuestionFormProps) {
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialDraft?.prompt ?? "");
   const [type, setType] = useState<"multiple_choice" | "true_false">(
-    "multiple_choice"
+    initialDraft?.type ?? "multiple_choice"
   );
-  const [choices, setChoices] = useState<string[]>(["", "", "", ""]);
-  const [correctIndex, setCorrectIndex] = useState<number>(0);
-  const [explanation, setExplanation] = useState("");
+  const [choices, setChoices] = useState<string[]>(
+    initialDraft?.choices ?? ["", "", "", ""]
+  );
+  const [correctIndex, setCorrectIndex] = useState<number>(
+    initialDraft?.correctIndex ?? 0
+  );
+  const [explanation, setExplanation] = useState(initialDraft?.explanation ?? "");
   const [formError, setFormError] = useState("");
+
+  useEffect(() => {
+    onDraftChange?.({ prompt, type, choices, correctIndex, explanation });
+  }, [onDraftChange, prompt, type, choices, correctIndex, explanation]);
 
   function handleTypeChange(val: string | null) {
     const nextType =

@@ -20,6 +20,38 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Accounts and saved decks (Trivs)
+
+Guests can build, download and play without any configuration. Accounts (Better Auth +
+PostgreSQL) and Save Draft switch on once `DATABASE_URL`, `BETTER_AUTH_SECRET` and
+`BETTER_AUTH_URL` are set. Until then the app says accounts are unavailable — it never
+fakes a login or a save.
+
+1. Copy `.env.example` to `.env.local` and fill in values (never commit real ones).
+2. Local database (isolated, throwaway — never shared Neon):
+   ```bash
+   npm run db:local     # postgres://trivs:trivs@localhost:54329/trivs (keep running)
+   ```
+   Set `DATABASE_URL=postgres://trivs:trivs@localhost:54329/trivs` in `.env.local`.
+3. Apply migrations (`db/migrations/*.sql`, additive only, tracked in `trivs_migrations`):
+   ```bash
+   npm run db:migrate
+   ```
+   The script refuses non-local hosts. For a dedicated test DB or, after review, Neon:
+   `DATABASE_URL=... npm run db:migrate -- --confirm-remote`.
+4. Google sign-in (optional): create an OAuth 2.0 Web client in Google Cloud Console and add
+   these **Authorized redirect URIs**:
+   - Local: `http://localhost:3000/api/auth/callback/google`
+   - Deployed: `https://<your-domain>/api/auth/callback/google`
+     (must match `BETTER_AUTH_URL` for that environment)
+
+   Add the matching origins (`http://localhost:3000`, `https://<your-domain>`) as
+   **Authorized JavaScript origins**, then set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+5. Tests (start their own throwaway PostgreSQL; no credentials needed):
+   ```bash
+   npm test
+   ```
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

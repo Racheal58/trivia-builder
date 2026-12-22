@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "db:local": "node scripts/local-postgres.mjs",
+    "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -15,6 +18,7 @@
     "add": "^2.0.9",
     "axios": "^1.18.1",
     "badge": "^1.0.3",
+    "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.0",
@@ -28,6 +32,7 @@
     "next-themes": "^0.4.6",
     "papaparse": "^5.7.1",
     "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
     "pptxgenjs": "^4.0.1",
     "react": "^19.2.8",
     "react-confetti": "^6.4.0",
@@ -45,11 +50,14 @@
     "@types/he": "^1.2.3",
     "@types/node": "^20",
     "@types/papaparse": "^5.5.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "embedded-postgres": "18.7.0-beta.19",
     "eslint": "^9",
     "eslint-config-next": "16.2.11",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { UploadDraft } from "@/lib/decks/transfer";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Upload, FileSpreadsheet, FileText, Presentation } from "lucide-react";
@@ -15,6 +16,8 @@ import {
 interface FileUploadFormProps {
   startOrder: number;
   onAddQuestions: (questions: TriviaQuestion[]) => void;
+  initialDraft?: UploadDraft;
+  onDraftChange?: (draft: UploadDraft) => void;
 }
 
 const SAMPLE_CSV = `question,type,option1,option2,option3,option4,correct,explanation
@@ -24,10 +27,24 @@ const SAMPLE_CSV = `question,type,option1,option2,option3,option4,correct,explan
 export default function FileUploadForm({
   startOrder,
   onAddQuestions,
+  initialDraft,
+  onDraftChange,
 }: FileUploadFormProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewQuestions, setPreviewQuestions] = useState<TriviaQuestion[]>([]);
-  const [parseErrors, setParseErrors] = useState<string[]>([]);
+  const [restoredFileName, setRestoredFileName] = useState<string | null>(
+    initialDraft?.fileName ?? null
+  );
+  const [previewQuestions, setPreviewQuestions] = useState<TriviaQuestion[]>(
+    (initialDraft?.previewQuestions as TriviaQuestion[] | undefined) ?? []
+  );
+  const [parseErrors, setParseErrors] = useState<string[]>(
+    initialDraft?.parseErrors ?? []
+  );
+  const fileName = selectedFile?.name ?? restoredFileName;
+
+  useEffect(() => {
+    onDraftChange?.({ fileName, previewQuestions, parseErrors });
+  }, [onDraftChange, fileName, previewQuestions, parseErrors]);
   const [extractedText, setExtractedText] = useState<string>("");
   const [aiLoading, setAiLoading] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -35,6 +52,7 @@ export default function FileUploadForm({
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
     setSelectedFile(file);
+    setRestoredFileName(null);
     setPreviewQuestions([]);
     setParseErrors([]);
     setExtractedText("");
@@ -91,6 +109,7 @@ export default function FileUploadForm({
     if (previewQuestions.length === 0) return;
     onAddQuestions(previewQuestions);
     setSelectedFile(null);
+    setRestoredFileName(null);
     setPreviewQuestions([]);
     setParseErrors([]);
     setExtractedText("");
@@ -171,7 +190,7 @@ export default function FileUploadForm({
       <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center hover:bg-muted/40 transition-colors">
         <Upload className="h-6 w-6 mb-2 text-muted-foreground" />
         <span className="text-sm font-medium">
-          {selectedFile ? selectedFile.name : "Choose a CSV, PDF, or PPTX file"}
+          {fileName ?? "Choose a CSV, PDF, or PPTX file"}
         </span>
         <span className="text-xs text-muted-foreground mt-1">
           Past trivia nights, spreadsheets, slide decks, or handouts
